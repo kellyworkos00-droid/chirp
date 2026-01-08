@@ -1,0 +1,224 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// User Management
+model User {
+  id            String    @id @default(uuid())
+  email         String    @unique
+  username      String    @unique
+  displayName   String?
+  avatar        String?
+  bio           String?
+  isCreator     Boolean   @default(false)
+  isVerified    Boolean   @default(false)
+  password      String?
+  
+  // OAuth
+  googleId      String?   @unique
+  appleId       String?   @unique
+  
+  // Stats
+  followerCount Int       @default(0)
+  followingCount Int      @default(0)
+  
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  
+  // Relations
+  streams       Stream[]
+  subscriptions Subscription[]
+  gifts         Gift[]
+  messages      ChatMessage[]
+  clips         Clip[]
+  follows       Follow[]  @relation("UserFollows")
+  followers     Follow[]  @relation("UserFollowers")
+  creatorHub    CreatorHub?
+  
+  @@index([username])
+  @@index([email])
+  @@map("users")
+}
+
+// Streams
+model Stream {
+  id            String    @id @default(uuid())
+  title         String
+  description   String?
+  category      String
+  streamKey     String    @unique
+  rtmpUrl       String?
+  playbackUrl   String?
+  thumbnailUrl  String?
+  
+  isLive        Boolean   @default(false)
+  viewerCount   Int       @default(0)
+  peakViewers   Int       @default(0)
+  
+  startedAt     DateTime?
+  endedAt       DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  messages      ChatMessage[]
+  clips         Clip[]
+  
+  @@index([userId])
+  @@index([isLive])
+  @@index([category])
+  @@map("streams")
+}
+
+// Chat Messages
+model ChatMessage {
+  id            String    @id @default(uuid())
+  content       String
+  emotes        Json?
+  
+  createdAt     DateTime  @default(now())
+  
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  streamId      String
+  stream        Stream    @relation(fields: [streamId], references: [id], onDelete: Cascade)
+  
+  @@index([streamId])
+  @@index([userId])
+  @@map("chat_messages")
+}
+
+// Subscriptions
+model Subscription {
+  id            String    @id @default(uuid())
+  tier          String    // bronze, silver, gold
+  amount        Float
+  currency      String    @default("USD")
+  status        String    // active, cancelled, expired
+  
+  startDate     DateTime  @default(now())
+  endDate       DateTime
+  
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  creatorId     String
+  
+  stripeSubscriptionId String? @unique
+  
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  
+  @@index([userId])
+  @@index([creatorId])
+  @@index([status])
+  @@map("subscriptions")
+}
+
+// Virtual Gifts (Chirps)
+model Gift {
+  id            String    @id @default(uuid())
+  name          String
+  amount        Float
+  currency      String    @default("USD")
+  animationUrl  String?
+  
+  createdAt     DateTime  @default(now())
+  
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  creatorId     String
+  streamId      String?
+  
+  @@index([userId])
+  @@index([creatorId])
+  @@index([streamId])
+  @@map("gifts")
+}
+
+// Clips
+model Clip {
+  id            String    @id @default(uuid())
+  title         String
+  url           String
+  thumbnailUrl  String?
+  duration      Int       // in seconds
+  viewCount     Int       @default(0)
+  
+  createdAt     DateTime  @default(now())
+  
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  streamId      String
+  stream        Stream    @relation(fields: [streamId], references: [id], onDelete: Cascade)
+  
+  @@index([streamId])
+  @@index([userId])
+  @@index([viewCount])
+  @@map("clips")
+}
+
+// Follow System
+model Follow {
+  id            String    @id @default(uuid())
+  
+  followerId    String
+  follower      User      @relation("UserFollows", fields: [followerId], references: [id], onDelete: Cascade)
+  
+  followingId   String
+  following     User      @relation("UserFollowers", fields: [followingId], references: [id], onDelete: Cascade)
+  
+  createdAt     DateTime  @default(now())
+  
+  @@unique([followerId, followingId])
+  @@index([followerId])
+  @@index([followingId])
+  @@map("follows")
+}
+
+// Creator Hub (Community)
+model CreatorHub {
+  id            String    @id @default(uuid())
+  name          String
+  description   String?
+  
+  userId        String    @unique
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  channels      Channel[]
+  
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  
+  @@map("creator_hubs")
+}
+
+// Community Channels
+model Channel {
+  id            String    @id @default(uuid())
+  name          String
+  description   String?
+  type          String    // text, voice, announcement
+  
+  hubId         String
+  hub           CreatorHub @relation(fields: [hubId], references: [id], onDelete: Cascade)
+  
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  
+  @@index([hubId])
+  @@map("channels")
+}
